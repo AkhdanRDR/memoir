@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Download, FileText, FolderPlus, LayoutDashboard, Plus, Search, Upload } from 'lucide-react';
+import { Download, FileText, FolderPlus, LayoutDashboard, MonitorDown, Plus, Search, Upload } from 'lucide-react';
 import { db } from './db/memoirDb';
 import { IdeaBoard } from './components/IdeaBoard';
 import { NoteEditor } from './components/NoteEditor';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
+import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { exportToJSON, importFromJSON } from './utils/backup';
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
   const [filterMode, setFilterMode] = useState<'all' | 'pinned' | 'favorite'>('all');
   const [selectedFolder, setSelectedFolder] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { canInstall, install } = useInstallPrompt();
 
   const notes = useLiveQuery(() => db.notes.orderBy('updatedAt').reverse().toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
@@ -207,16 +209,27 @@ export default function App() {
           ))}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border-subtle px-3 py-2.5 text-xs text-text-muted">
-          <button onClick={exportToJSON} className="flex items-center gap-1 hover:text-text-primary">
-            <Download size={14} /> Export
-          </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1 hover:text-text-primary"
-          >
-            <Upload size={14} /> Import
-          </button>
+        <div className="flex items-center justify-between gap-2 border-t border-border-subtle px-3 py-2.5 text-xs text-text-muted">
+          <div className="flex items-center gap-3">
+            <button onClick={exportToJSON} className="flex items-center gap-1 hover:text-text-primary">
+              <Download size={14} /> Export
+            </button>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-1 hover:text-text-primary"
+            >
+              <Upload size={14} /> Import
+            </button>
+          </div>
+          {canInstall && (
+            <button
+              onClick={install}
+              className="flex cursor-pointer items-center gap-1 rounded-[6px] border border-accent-blue-border bg-accent-blue-soft px-2 py-1 text-[11px] font-medium text-accent-blue transition hover:bg-accent-blue/20"
+              title="Install Memoir App"
+            >
+              <MonitorDown size={13} /> Install
+            </button>
+          )}
           <input
             ref={fileInputRef}
             type="file"
