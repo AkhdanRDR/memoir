@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Download, FolderPlus, Plus, Search, Upload } from 'lucide-react';
+import { Download, FileText, FolderPlus, LayoutDashboard, Plus, Search, Upload } from 'lucide-react';
 import { db } from './db/memoirDb';
+import { IdeaBoard } from './components/IdeaBoard';
 import { NoteEditor } from './components/NoteEditor';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { exportToJSON, importFromJSON } from './utils/backup';
 
 export default function App() {
   const [activeNoteId, setActiveNoteId] = useState<number | null>(null);
+  const [mobileView, setMobileView] = useState<'list' | 'board'>('list');
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'pinned' | 'favorite'>('all');
   const [selectedFolder, setSelectedFolder] = useState<number | null>(null);
@@ -15,6 +17,17 @@ export default function App() {
 
   const notes = useLiveQuery(() => db.notes.orderBy('updatedAt').reverse().toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+
+  const allTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const n of notes) {
+      for (const t of n.tags) {
+        const clean = t.trim().toLowerCase();
+        if (clean) set.add(clean);
+      }
+    }
+    return Array.from(set).sort();
+  }, [notes]);
 
   const filteredNotes = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -35,21 +48,35 @@ export default function App() {
 
   const activeNote = notes.find((n) => n.id === activeNoteId) ?? null;
 
+  function openBoard() {
+    setActiveNoteId(null);
+    setMobileView('board');
+  }
+
+  function openNotesList() {
+    setActiveNoteId(null);
+    setMobileView('list');
+  }
+
+  function openNote(id: number) {
+    setActiveNoteId(id);
+  }
+
   async function handleQuickNote() {
-  const id = await db.notes.add({
-    type: 'note',        
-    title: 'Quick Note',
-    content: '',
-    folderId: selectedFolder,
-    tags: [],
-    isFavorite: false,
-    isPinned: false,
-    isInbox: false,      
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  });
-  setActiveNoteId(id);
-}
+    const id = await db.notes.add({
+      type: 'note',
+      title: 'Quick Note',
+      content: '',
+      folderId: selectedFolder,
+      tags: [],
+      isFavorite: false,
+      isPinned: false,
+      isInbox: false,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+    setActiveNoteId(id);
+  }
 
   async function handleAddFolder() {
     const name = prompt('Nama folder baru:');
@@ -62,23 +89,45 @@ export default function App() {
     if (activeNoteId === id) setActiveNoteId(null);
   }
 
+  const showSidebarOnMobile = !activeNote && mobileView === 'list';
+  const showMainOnMobile = Boolean(activeNote) || mobileView === 'board';
+
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-bg-base text-text-primary">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-bg-canvas text-text-primary md:flex-row">
       <aside
-      className={`${
-          activeNote ? 'hidden md:flex' : 'flex'
-        } w-full flex-col border-r border-border-subtle bg-bg-sidebar md:w-72 lg:w-80`}
+        className={`${
+          showSidebarOnMobile ? 'flex' : 'hidden md:flex'
+        } min-h-0 flex-1 flex-col border-r border-border-subtle bg-bg-sidebar md:w-72 md:flex-none lg:w-80`}
       >
         <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
-          <h1 className="text-sm font-semibold tracking-[0.18em] text-text-primary uppercase">
-            Memoir
-          </h1>
           <button
-            onClick={handleQuickNote}
-            className="flex items-center gap-1 rounded-md bg-accent-blue/15 px-2.5 py-1 text-xs font-medium text-accent-blue hover:bg-accent-blue/25"
+            onClick={openBoard}
+            className="flex cursor-pointer items-center gap-2 text-left text-sm font-semibold tracking-[0.18em] text-text-primary uppercase transition hover:text-accent-blue"
+            title="Open Idea Board"
           >
-            <Plus size={14} /> Note
+            <span className="h-2 w-2 rounded-full bg-accent-blue" />
+            <span>Memoir</span>
           </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={openBoard}
+              className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border transition ${
+                activeNote === null
+                  ? 'border-accent-red-border bg-accent-red-soft text-accent-red'
+                  : 'border-border-subtle text-text-secondary hover:bg-bg-elevated hover:text-text-primary'
+              }`}
+              title="Idea Board"
+              aria-label="Open Idea Board"
+            >
+              <LayoutDashboard size={14} />
+            </button>
+            <button
+              onClick={handleQuickNote}
+              className="flex h-8 cursor-pointer items-center gap-1 rounded-[6px] border border-accent-blue-border bg-accent-blue-soft px-2.5 text-xs font-medium text-accent-blue transition hover:bg-accent-blue/20"
+            >
+              <Plus size={14} /> Note
+            </button>
+          </div>
         </div>
 
         <div className="p-3">
@@ -141,10 +190,10 @@ export default function App() {
           {filteredNotes.map((n) => (
             <button
               key={n.id}
-              onClick={() => setActiveNoteId(n.id ?? null)}
-              className={`mb-1 w-full rounded-md px-3 py-2 text-left transition ${
+              onClick={() => n.id != null && openNote(n.id)}
+              className={`mb-1 w-full rounded-[8px] px-3 py-2 text-left transition ${
                 activeNoteId === n.id
-                  ? 'border border-accent-blue/40 bg-bg-elevated'
+                  ? 'border border-accent-blue-border bg-bg-elevated'
                   : 'border border-transparent hover:bg-bg-elevated/60'
               }`}
             >
@@ -182,13 +231,68 @@ export default function App() {
         </div>
       </aside>
 
-      <div className={`${activeNote ? 'flex' : 'hidden md:flex'} flex-1 overflow-hidden`}>
-      <NoteEditor
-        note={activeNote}
-        onDelete={handleDeleteNote}
-        onBack={() => setActiveNoteId(null)}
-      />
-    </div>
+      <div
+        className={`${
+          showMainOnMobile ? 'flex' : 'hidden md:flex'
+        } min-h-0 flex-1 overflow-hidden`}
+      >
+        {activeNote ? (
+          <NoteEditor
+            note={activeNote}
+            allNotes={notes}
+            allTags={allTags}
+            onDelete={handleDeleteNote}
+            onBack={() => setActiveNoteId(null)}
+            onSelectNote={openNote}
+          />
+        ) : (
+          <IdeaBoard
+            notes={filteredNotes}
+            onSelectNote={openNote}
+            onCreateNote={handleQuickNote}
+          />
+        )}
+      </div>
+
+      {/* Mobile Bottom Tactical Action Bar (DESIGN.md §4.3) */}
+      {!activeNote && (
+        <nav
+          aria-label="Primary navigation"
+          className="flex shrink-0 items-center justify-around border-t border-border-subtle bg-bg-sidebar px-2 py-1.5 md:hidden"
+        >
+          <button
+            onClick={openNotesList}
+            className={`flex h-11 min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-[6px] px-3 text-[10px] font-medium tracking-[0.06em] uppercase transition ${
+              mobileView === 'list'
+                ? 'bg-accent-blue-soft text-accent-blue'
+                : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary'
+            }`}
+          >
+            <FileText size={16} />
+            <span>Notes</span>
+          </button>
+
+          <button
+            onClick={openBoard}
+            className={`flex h-11 min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-[6px] px-3 text-[10px] font-medium tracking-[0.06em] uppercase transition ${
+              mobileView === 'board'
+                ? 'bg-accent-red-soft text-accent-red'
+                : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary'
+            }`}
+          >
+            <LayoutDashboard size={16} />
+            <span>Board</span>
+          </button>
+
+          <button
+            onClick={handleQuickNote}
+            className="flex h-11 min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-[6px] border border-accent-blue-border bg-accent-blue-soft px-3 text-[10px] font-medium tracking-[0.06em] text-accent-blue uppercase transition hover:bg-accent-blue/20"
+          >
+            <Plus size={16} />
+            <span>New</span>
+          </button>
+        </nav>
+      )}
 
       <QuickCaptureModal />
     </div>

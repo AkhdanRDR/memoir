@@ -1,20 +1,93 @@
 @import "tailwindcss";
 
 @theme {
+  /* Surfaces (Warm Charcoal - DESIGN.md) */
+  --color-bg-void: #161614;
+  --color-bg-sidebar: #1D1D1B;
   --color-bg-base: #262624;
-  --color-bg-sidebar: #1F1F1D;
+  --color-bg-canvas: #262624;
   --color-bg-elevated: #2E2E2B;
-  --color-border-subtle: #3A3936;
+  --color-bg-interactive: #383834;
+
+  /* Borders & Hairlines */
+  --color-border-subtle: rgba(240, 238, 230, 0.08);
+  --color-border-default: rgba(240, 238, 230, 0.14);
+  --color-border-strong: rgba(240, 238, 230, 0.28);
+
+  /* Typography */
   --color-text-primary: #F0EEE6;
-  --color-text-muted: #9B9992;
-  --color-accent-blue: #4DA3FF;
-  --color-accent-red: #E05252;
+  --color-text-secondary: #A8A59D;
+  --color-text-muted: #75726A;
+
+  /* Tactical Accents */
+  --color-accent-blue: #58A6FF;
+  --color-accent-blue-hover: #79B8FF;
+  --color-accent-blue-soft: rgba(88, 166, 255, 0.12);
+  --color-accent-blue-border: rgba(88, 166, 255, 0.35);
+
+  --color-accent-red: #D9534F;
+  --color-accent-red-hover: #E56B67;
+  --color-accent-red-soft: rgba(217, 83, 79, 0.12);
+  --color-accent-red-border: rgba(217, 83, 79, 0.35);
+
+  /* Functional Status */
+  --color-status-optimal: #5CB88A;
+  --color-status-caution: #E0A458;
+
+  /* Fonts */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, monospace;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    cursor: pointer;
+  }
 }
 
 body {
-  background-color: var(--color-bg-base);
+  background-color: var(--color-bg-canvas);
   color: var(--color-text-primary);
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.hud-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.telemetry-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes stark-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.stark-popover {
+  animation: stark-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.board-canvas {
+  background-color: var(--color-bg-canvas);
+  background-image: radial-gradient(circle, rgba(240, 238, 230, 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 @layer components {

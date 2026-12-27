@@ -58,21 +58,35 @@ export function QuickCaptureModal() {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-16 backdrop-blur-xs md:pt-28">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-bg-void/70 px-4 pt-16 backdrop-blur-xs md:pt-28">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg rounded-xl border border-accent-blue/40 bg-bg-sidebar p-3 shadow-2xl"
+        className="stark-popover w-full max-w-lg rounded-[12px] border border-border-strong bg-bg-elevated p-3 shadow-2xl"
       >
+        <div className="mb-1.5 flex items-center justify-between px-2">
+          <span className="hud-label">QUICK.CAPTURE</span>
+          <span className="hud-label">AUTO-DETECT: NOTE / LINK</span>
+        </div>
         <input
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Ketik catatan cepat atau paste URL... (Enter untuk simpan)"
-          className="w-full bg-transparent px-2 py-2 text-sm text-text-primary outline-none placeholder:text-text-muted"
+          placeholder="Type a quick note or paste URL..."
+          className="w-full rounded-[6px] border border-border-default bg-bg-sidebar px-3 py-2 text-sm text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-blue-border focus:shadow-[0_0_0_3px_rgba(88,166,255,0.10)]"
         />
-        <div className="mt-1 flex items-center justify-between border-t border-border-subtle px-2 pt-2 text-[11px] text-text-muted">
-          <span>Auto-detect: Note / Link → Inbox</span>
-          <span>Esc untuk tutup</span>
+        <div className="mt-2 flex items-center justify-between px-1 pt-1">
+          <div className="flex items-center gap-1.5">
+            <kbd className="rounded border border-border-default bg-bg-sidebar px-1.5 py-0.5 font-mono text-[9px] text-text-muted">
+              ENTER
+            </kbd>
+            <span className="hud-label">SAVE</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <kbd className="rounded border border-border-default bg-bg-sidebar px-1.5 py-0.5 font-mono text-[9px] text-text-muted">
+              ESC
+            </kbd>
+            <span className="hud-label">CLOSE</span>
+          </div>
         </div>
       </form>
     </div>
