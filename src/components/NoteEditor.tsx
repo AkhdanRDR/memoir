@@ -133,7 +133,7 @@ export function NoteEditor({ note, onDelete, onBack }: NoteEditorProps) {
         />
 
         {previewMode ? (
-          <article className="prose prose-invert max-w-none pt-2 text-sm leading-relaxed text-text-primary">
+          <article className="markdown-body max-w-none pt-2 text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
               {content || '*Tidak ada konten.*'}
             </ReactMarkdown>
