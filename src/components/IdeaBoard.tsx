@@ -271,7 +271,7 @@ export function IdeaBoard({ notes, onSelectNote, onCreateNote }: IdeaBoardProps)
       </div>
 
       {/* Scrollable Dot-Grid Canvas */}
-      <div className="board-canvas relative flex-1 overflow-auto">
+      <div className="board-canvas relative flex-1 overflow-auto overscroll-none">
         {notes.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
             <span className="h-3 w-3 rounded-full bg-accent-red/80 shadow-[0_0_12px_rgba(224,82,82,0.5)]" />
@@ -381,7 +381,7 @@ export function IdeaBoard({ notes, onSelectNote, onCreateNote }: IdeaBoardProps)
                     width: CARD_WIDTH,
                     zIndex: isDragging ? 30 : isHighlighted ? 20 : 10,
                   }}
-                  className={`group absolute select-none rounded-[8px] border bg-bg-elevated/95 p-3 pt-4 shadow-lg backdrop-blur-xs transition-[opacity,border-color,box-shadow] duration-150 ${
+                  className={`group absolute touch-none select-none rounded-[8px] border bg-bg-elevated/95 p-3 pt-4 shadow-lg backdrop-blur-xs transition-[opacity,border-color,box-shadow] duration-150 ${
                     isDragging
                       ? 'cursor-grabbing border-accent-red-border shadow-2xl'
                       : isHighlighted
