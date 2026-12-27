@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg-base: #262624;
+  --color-bg-sidebar: #1F1F1D;
+  --color-bg-elevated: #2E2E2B;
+  --color-border-subtle: #3A3936;
+  --color-text-primary: #F0EEE6;
+  --color-text-muted: #9B9992;
+  --color-accent-blue: #4DA3FF;
+  --color-accent-red: #E05252;
+}
+
+body {
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-family: system-ui, -apple-system, sans-serif;
+}
