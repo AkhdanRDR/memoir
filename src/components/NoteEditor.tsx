@@ -92,28 +92,42 @@ export function NoteEditor({
   const [tagInputFocused, setTagInputFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const contentContainerRef = useRef<HTMLDivElement>(null);
+  const loadedNoteIdRef = useRef<number | null>(null);
+  const isDirtyRef = useRef(false);
 
   useEffect(() => {
-    if (note) {
+    if (!note?.id) {
+      loadedNoteIdRef.current = null;
+      isDirtyRef.current = false;
+      return;
+    }
+    if (loadedNoteIdRef.current !== note.id) {
+      loadedNoteIdRef.current = note.id;
+      isDirtyRef.current = false;
       setTitle(note.title);
       setContent(note.content);
       setTagInput(note.tags.join(', '));
+      setSaveStatus('saved');
       setTrigger(null);
     }
-  }, [note?.id]);
+  }, [note]);
 
-  // Auto-save debounce 400ms
+  // Persist helper (reused for debounced auto-save and immediate flush)
   useEffect(() => {
-    if (!note?.id) return;
+    const noteId = note?.id;
+    if (!noteId || loadedNoteIdRef.current !== noteId || !isDirtyRef.current) return;
+
     setSaveStatus('saving');
 
-    const timer = setTimeout(async () => {
+    const saveNow = async () => {
+      if (!isDirtyRef.current) return;
+      isDirtyRef.current = false;
       const parsedTags = tagInput
         .split(',')
         .map((t) => t.trim().toLowerCase())
         .filter(Boolean);
 
-      await db.notes.update(note.id!, {
+      await db.notes.update(noteId, {
         title,
         content,
         tags: parsedTags,
@@ -124,9 +138,23 @@ export function NoteEditor({
         await db.tags.put({ name }).catch(() => {});
       }
       setSaveStatus('saved');
-    }, 400);
+    };
 
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      void saveNow();
+    }, 350);
+
+    const flushOnHide = () => {
+      void saveNow();
+    };
+    window.addEventListener('pagehide', flushOnHide);
+    document.addEventListener('visibilitychange', flushOnHide);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', flushOnHide);
+      document.removeEventListener('visibilitychange', flushOnHide);
+    };
   }, [title, content, tagInput, note?.id]);
 
   const noteSuggestions = useMemo(() => {
@@ -193,6 +221,7 @@ export function NoteEditor({
 
     const next = `${before}${insertion}${trimmedAfter}`;
     const nextCaret = before.length + insertion.length;
+    isDirtyRef.current = true;
     setContent(next);
     setTrigger(null);
 
@@ -212,6 +241,7 @@ export function NoteEditor({
     const insertion = `#${tag} `;
     const next = `${before}${insertion}${after}`;
     const nextCaret = before.length + insertion.length;
+    isDirtyRef.current = true;
     setContent(next);
     setTrigger(null);
 
@@ -231,6 +261,7 @@ export function NoteEditor({
       .map((p) => p.trim().toLowerCase())
       .filter(Boolean);
     if (!parts.includes(tag)) parts.push(tag);
+    isDirtyRef.current = true;
     setTagInput(`${parts.join(', ')}, `);
   }
 
@@ -361,7 +392,10 @@ export function NoteEditor({
       >
         <input
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            isDirtyRef.current = true;
+            setTitle(e.target.value);
+          }}
           placeholder="Untitled note..."
           className="bg-transparent text-2xl font-medium tracking-[-0.02em] text-text-primary outline-none placeholder:text-text-muted/60"
         />
@@ -372,7 +406,10 @@ export function NoteEditor({
             <Hash size={12} className="shrink-0 text-text-muted" />
             <input
               value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
+              onChange={(e) => {
+                isDirtyRef.current = true;
+                setTagInput(e.target.value);
+              }}
               onFocus={() => setTagInputFocused(true)}
               onBlur={() => setTimeout(() => setTagInputFocused(false), 140)}
               placeholder="tags: idea, dev, reference"
@@ -541,6 +578,7 @@ export function NoteEditor({
             ref={textareaRef}
             value={content}
             onChange={(e) => {
+              isDirtyRef.current = true;
               setContent(e.target.value);
               updateTriggerFromTextarea(e.target);
             }}
@@ -570,7 +608,8 @@ export function NoteEditor({
                 if (!el) return;
                 const pos = el.selectionStart ?? content.length;
                 const next = `${content.slice(0, pos)}[[${content.slice(pos)}`;
-                setContent(next);
+                isDirtyRef.current = true;
+    setContent(next);
                 requestAnimationFrame(() => {
                   el.focus();
                   el.setSelectionRange(pos + 2, pos + 2);
@@ -591,7 +630,8 @@ export function NoteEditor({
                 const pos = el.selectionStart ?? content.length;
                 const prefix = pos > 0 && !/\s/.test(content[pos - 1]) ? ' #' : '#';
                 const next = `${content.slice(0, pos)}${prefix}${content.slice(pos)}`;
-                setContent(next);
+                isDirtyRef.current = true;
+    setContent(next);
                 requestAnimationFrame(() => {
                   el.focus();
                   el.setSelectionRange(pos + prefix.length, pos + prefix.length);
