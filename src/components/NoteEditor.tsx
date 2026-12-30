@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
+  Check,
   ChevronLeft,
   Eye,
   FileText,
+  Folder as FolderIcon,
   Hash,
   Link2,
   PenLine,
@@ -12,12 +14,13 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { db, type Note } from '../db/memoirDb';
+import { db, type Folder, type Note } from '../db/memoirDb';
 
 interface NoteEditorProps {
   note: Note | null;
   allNotes: Note[];
   allTags: string[];
+  folders?: Folder[];
   onDelete: (id: number) => void;
   onBack?: () => void;
   onSelectNote?: (id: number) => void;
@@ -76,6 +79,7 @@ export function NoteEditor({
   note,
   allNotes,
   allTags,
+  folders = [],
   onDelete,
   onBack,
   onSelectNote,
@@ -330,6 +334,19 @@ export function NoteEditor({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          {note.isInbox && (
+            <button
+              onClick={() =>
+                db.notes.update(note.id!, { isInbox: false, updatedAt: Date.now() })
+              }
+              className="flex h-9 cursor-pointer items-center gap-1 rounded-[6px] border border-accent-blue-border bg-accent-blue-soft px-2.5 text-xs font-medium text-accent-blue transition hover:bg-accent-blue/20 sm:h-8"
+              title="Mark triaged (remove from Inbox)"
+            >
+              <Check size={13} />
+              <span className="hidden sm:inline">Triaged</span>
+            </button>
+          )}
+
           <button
             onClick={() => {
               setPreviewMode((p) => !p);
@@ -400,9 +417,9 @@ export function NoteEditor({
           className="bg-transparent text-2xl font-medium tracking-[-0.02em] text-text-primary outline-none placeholder:text-text-muted/60"
         />
 
-        {/* Tags input with clickable autocomplete dropdown */}
-        <div className="relative border-b border-border-subtle pb-2">
-          <div className="flex items-center gap-1.5">
+        {/* Tags input & folder triage row */}
+        <div className="relative flex flex-wrap items-center gap-2 border-b border-border-subtle pb-2">
+          <div className="flex min-w-[160px] flex-1 items-center gap-1.5">
             <Hash size={12} className="shrink-0 text-text-muted" />
             <input
               value={tagInput}
@@ -416,6 +433,34 @@ export function NoteEditor({
               className="w-full bg-transparent text-xs text-accent-blue outline-none placeholder:text-text-muted/60"
             />
           </div>
+
+          {folders.length > 0 && (
+            <label className="flex shrink-0 items-center gap-1 rounded-[6px] border border-border-subtle bg-bg-sidebar px-2 py-1 text-[11px] text-text-secondary transition hover:border-border-default">
+              <FolderIcon size={11} className="text-text-muted" />
+              <select
+                value={note.folderId ?? ''}
+                onChange={(e) => {
+                  const nextFolderId = e.target.value ? Number(e.target.value) : null;
+                  db.notes.update(note.id!, {
+                    folderId: nextFolderId,
+                    ...(nextFolderId !== null ? { isInbox: false } : {}),
+                    updatedAt: Date.now(),
+                  });
+                }}
+                aria-label="Move to folder"
+                className="cursor-pointer bg-transparent text-[11px] text-text-primary outline-none"
+              >
+                <option value="" className="bg-bg-elevated text-text-muted">
+                  No folder
+                </option>
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id} className="bg-bg-elevated text-text-primary">
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           {tagInputFocused && tagInputSuggestions.length > 0 && (
             <div className="stark-popover absolute left-0 top-full z-30 mt-2 w-full max-w-md rounded-[10px] border border-border-strong bg-bg-elevated p-2 shadow-2xl">

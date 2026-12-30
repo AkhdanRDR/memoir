@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Maximize2, Send } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CheckSquare, Hash, Maximize2, Send } from 'lucide-react';
 import { db } from '../db/memoirDb';
 
 interface QuickCaptureModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpenNote?: (id: number) => void;
+  initialText?: string;
 }
 
 function extractUrl(text: string): { url?: string; domain?: string } {
@@ -29,8 +30,14 @@ function extractTags(text: string): string[] {
   return Array.from(tags);
 }
 
-export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptureModalProps) {
-  const [text, setText] = useState('');
+export function QuickCaptureModal({
+  open,
+  onOpenChange,
+  onOpenNote,
+  initialText = '',
+}: QuickCaptureModalProps) {
+  const [text, setText] = useState(initialText);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -43,6 +50,30 @@ export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptu
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onOpenChange]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!open || !el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 208)}px`;
+  }, [open, text]);
+
+  function insertSnippet(snippet: string) {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const prefix = start > 0 && !/\s$/.test(text.slice(0, start)) && snippet === '- [ ] ' ? '\n' : '';
+    const spaceBefore = start > 0 && !/\s$/.test(text.slice(0, start)) && snippet === '#' ? ' ' : '';
+    const inserted = `${prefix}${spaceBefore}${snippet}`;
+    const nextText = text.slice(0, start) + inserted + text.slice(end);
+    setText(nextText);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      const pos = start + inserted.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  }
 
   async function saveNote(raw: string): Promise<number> {
     const { url, domain } = extractUrl(raw);
@@ -67,14 +98,18 @@ export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptu
     });
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitText() {
     const raw = text.trim();
     if (!raw) return;
 
     await saveNote(raw);
     setText('');
     onOpenChange(false);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await submitText();
   }
 
   async function handleExpandToEditor() {
@@ -102,14 +137,45 @@ export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptu
           <span className="hud-label">QUICK.CAPTURE</span>
           <span className="hud-label">AUTO: LINK / #TAG</span>
         </div>
-        <input
+
+        <textarea
+          ref={textareaRef}
           autoFocus
+          rows={2}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void submitText();
+            }
+          }}
           placeholder="Type a quick note, #tag, or paste URL..."
-          className="w-full rounded-[6px] border border-border-default bg-bg-sidebar px-3 py-2 text-sm text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-blue-border focus:shadow-[0_0_0_3px_rgba(88,166,255,0.10)]"
+          className="max-h-52 w-full resize-none overflow-y-auto rounded-[6px] border border-border-default bg-bg-sidebar px-3 py-2 text-sm leading-relaxed text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-blue-border focus:shadow-[0_0_0_3px_rgba(88,166,255,0.10)]"
         />
-        <div className="mt-2.5 flex items-center justify-between gap-2 px-1 pt-0.5">
+
+        <div className="mt-2 flex items-center gap-1.5 px-1">
+          <button
+            type="button"
+            onClick={() => insertSnippet('- [ ] ')}
+            className="flex h-7 cursor-pointer items-center gap-1 rounded-[5px] border border-border-default bg-bg-sidebar px-2 font-mono text-[10px] text-text-secondary transition hover:border-border-strong hover:text-text-primary"
+            title="Insert checklist item"
+          >
+            <CheckSquare size={11} />
+            <span>- [ ]</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => insertSnippet('#')}
+            className="flex h-7 cursor-pointer items-center gap-1 rounded-[5px] border border-border-default bg-bg-sidebar px-2 font-mono text-[10px] text-accent-blue transition hover:border-accent-blue-border hover:bg-accent-blue-soft"
+            title="Insert tag"
+          >
+            <Hash size={11} />
+            <span>Tag</span>
+          </button>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-2 px-1 pt-0.5">
           <div className="hidden items-center gap-3 sm:flex">
             <div className="flex items-center gap-1.5">
               <kbd className="rounded border border-border-default bg-bg-sidebar px-1.5 py-0.5 font-mono text-[9px] text-text-muted">
@@ -119,9 +185,9 @@ export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptu
             </div>
             <div className="flex items-center gap-1.5">
               <kbd className="rounded border border-border-default bg-bg-sidebar px-1.5 py-0.5 font-mono text-[9px] text-text-muted">
-                ESC
+                SHIFT+ENTER
               </kbd>
-              <span className="hud-label">CLOSE</span>
+              <span className="hud-label">NEWLINE</span>
             </div>
           </div>
 

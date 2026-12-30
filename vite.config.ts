@@ -22,6 +22,15 @@ export default defineConfig({
         start_url: '/',
         orientation: 'any',
         categories: ['productivity', 'utilities'],
+        share_target: {
+          action: '/',
+          method: 'GET',
+          params: {
+            title: 'share_title',
+            text: 'share_text',
+            url: 'share_url',
+          },
+        },
         shortcuts: [
           {
             name: 'Quick Capture',

@@ -8,12 +8,26 @@ import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { exportToJSON, importFromJSON } from './utils/backup';
 
+function getInitialCaptureState(): { open: boolean; text: string } {
+  const params = new URLSearchParams(window.location.search);
+  const shareTitle = params.get('share_title')?.trim() ?? '';
+  const shareText = params.get('share_text')?.trim() ?? '';
+  const shareUrl = params.get('share_url')?.trim() ?? '';
+
+  const sharedParts = [shareTitle, shareText, shareUrl].filter(
+    (part, index, arr) => part.length > 0 && arr.indexOf(part) === index
+  );
+  const sharedText = sharedParts.join('\n');
+  const shouldOpen = params.get('capture') === '1' || sharedText.length > 0;
+
+  return { open: shouldOpen, text: sharedText };
+}
+
 export default function App() {
+  const [initialCapture] = useState(getInitialCaptureState);
   const [activeNoteId, setActiveNoteId] = useState<number | null>(null);
   const [mobileView, setMobileView] = useState<'list' | 'board'>('list');
-  const [quickCaptureOpen, setQuickCaptureOpen] = useState(
-    () => new URLSearchParams(window.location.search).get('capture') === '1'
-  );
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(initialCapture.open);
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'inbox' | 'pinned' | 'favorite'>('all');
   const [selectedFolder, setSelectedFolder] = useState<number | null>(null);
@@ -22,8 +36,15 @@ export default function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('capture') === '1') {
-      params.delete('capture');
+    const captureKeys = ['capture', 'share_title', 'share_text', 'share_url'];
+    let changed = false;
+    for (const key of captureKeys) {
+      if (params.has(key)) {
+        params.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
       const nextSearch = params.toString();
       const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', nextUrl);
@@ -271,6 +292,7 @@ export default function App() {
             note={activeNote}
             allNotes={notes}
             allTags={allTags}
+            folders={folders}
             onDelete={handleDeleteNote}
             onBack={() => setActiveNoteId(null)}
             onSelectNote={openNote}
@@ -328,6 +350,7 @@ export default function App() {
         open={quickCaptureOpen}
         onOpenChange={setQuickCaptureOpen}
         onOpenNote={openNote}
+        initialText={initialCapture.text}
       />
     </div>
   );
