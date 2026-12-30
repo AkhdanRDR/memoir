@@ -22,6 +22,21 @@ export default defineConfig({
         start_url: '/',
         orientation: 'any',
         categories: ['productivity', 'utilities'],
+        shortcuts: [
+          {
+            name: 'Quick Capture',
+            short_name: 'Capture',
+            description: 'Instantly capture a quick note or link to your Inbox',
+            url: '/?capture=1',
+            icons: [
+              {
+                src: '/pwa-192x192.png',
+                sizes: '192x192',
+                type: 'image/png',
+              },
+            ],
+          },
+        ],
         icons: [
           {
             src: '/pwa-192x192.png',

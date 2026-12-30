@@ -19,6 +19,16 @@ function extractUrl(text: string): { url?: string; domain?: string } {
   }
 }
 
+function extractTags(text: string): string[] {
+  const tags = new Set<string>();
+  const regex = /(?:^|\s)#([a-zA-Z0-9_-]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    tags.add(match[1].toLowerCase());
+  }
+  return Array.from(tags);
+}
+
 export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptureModalProps) {
   const [text, setText] = useState('');
 
@@ -37,6 +47,8 @@ export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptu
   async function saveNote(raw: string): Promise<number> {
     const { url, domain } = extractUrl(raw);
     const isLink = Boolean(url);
+    const extractedTags = extractTags(raw);
+    const tags = Array.from(new Set([...(isLink ? ['link'] : []), ...extractedTags]));
     const now = Date.now();
 
     return db.notes.add({
@@ -46,7 +58,7 @@ export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptu
       url,
       domain,
       folderId: null,
-      tags: isLink ? ['link'] : [],
+      tags,
       isFavorite: false,
       isPinned: false,
       isInbox: true,
@@ -88,13 +100,13 @@ export function QuickCaptureModal({ open, onOpenChange, onOpenNote }: QuickCaptu
       >
         <div className="mb-1.5 flex items-center justify-between px-2">
           <span className="hud-label">QUICK.CAPTURE</span>
-          <span className="hud-label">AUTO-DETECT: NOTE / LINK</span>
+          <span className="hud-label">AUTO: LINK / #TAG</span>
         </div>
         <input
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Type a quick note or paste URL..."
+          placeholder="Type a quick note, #tag, or paste URL..."
           className="w-full rounded-[6px] border border-border-default bg-bg-sidebar px-3 py-2 text-sm text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-blue-border focus:shadow-[0_0_0_3px_rgba(88,166,255,0.10)]"
         />
         <div className="mt-2.5 flex items-center justify-between gap-2 px-1 pt-0.5">

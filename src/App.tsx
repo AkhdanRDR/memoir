@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Download, FileText, FolderPlus, LayoutDashboard, MonitorDown, Plus, Search, Upload } from 'lucide-react';
 import { db } from './db/memoirDb';
@@ -11,12 +11,24 @@ import { exportToJSON, importFromJSON } from './utils/backup';
 export default function App() {
   const [activeNoteId, setActiveNoteId] = useState<number | null>(null);
   const [mobileView, setMobileView] = useState<'list' | 'board'>('list');
-  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(
+    () => new URLSearchParams(window.location.search).get('capture') === '1'
+  );
   const [query, setQuery] = useState('');
-  const [filterMode, setFilterMode] = useState<'all' | 'pinned' | 'favorite'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'inbox' | 'pinned' | 'favorite'>('all');
   const [selectedFolder, setSelectedFolder] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { canInstall, install } = useInstallPrompt();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('capture') === '1') {
+      params.delete('capture');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, []);
 
   const notes = useLiveQuery(() => db.notes.orderBy('updatedAt').reverse().toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
@@ -32,10 +44,13 @@ export default function App() {
     return Array.from(set).sort();
   }, [notes]);
 
+  const inboxCount = useMemo(() => notes.filter((n) => n.isInbox).length, [notes]);
+
   const filteredNotes = useMemo(() => {
     const q = query.trim().toLowerCase();
     return notes
       .filter((n) => {
+        if (filterMode === 'inbox' && !n.isInbox) return false;
         if (filterMode === 'pinned' && !n.isPinned) return false;
         if (filterMode === 'favorite' && !n.isFavorite) return false;
         if (selectedFolder !== null && n.folderId !== selectedFolder) return false;
@@ -144,8 +159,8 @@ export default function App() {
             />
           </div>
 
-          <div className="mt-2.5 flex gap-1.5 text-xs">
-            {(['all', 'pinned', 'favorite'] as const).map((mode) => (
+          <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs">
+            {(['all', 'inbox', 'pinned', 'favorite'] as const).map((mode) => (
               <button
                 key={mode}
                 onClick={() => setFilterMode(mode)}
@@ -156,6 +171,7 @@ export default function App() {
                 }`}
               >
                 {mode}
+                {mode === 'inbox' && inboxCount > 0 ? ` (${inboxCount})` : ''}
               </button>
             ))}
           </div>
