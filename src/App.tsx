@@ -11,6 +11,7 @@ import { exportToJSON, importFromJSON } from './utils/backup';
 export default function App() {
   const [activeNoteId, setActiveNoteId] = useState<number | null>(null);
   const [mobileView, setMobileView] = useState<'list' | 'board'>('list');
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'pinned' | 'favorite'>('all');
   const [selectedFolder, setSelectedFolder] = useState<number | null>(null);
@@ -298,7 +299,7 @@ export default function App() {
           </button>
 
           <button
-            onClick={handleQuickNote}
+            onClick={() => setQuickCaptureOpen(true)}
             className="flex h-11 min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-[6px] border border-accent-blue-border bg-accent-blue-soft px-3 text-[10px] font-medium tracking-[0.06em] text-accent-blue uppercase transition hover:bg-accent-blue/20"
           >
             <Plus size={16} />
@@ -307,7 +308,11 @@ export default function App() {
         </nav>
       )}
 
-      <QuickCaptureModal />
+      <QuickCaptureModal
+        open={quickCaptureOpen}
+        onOpenChange={setQuickCaptureOpen}
+        onOpenNote={openNote}
+      />
     </div>
   );
 }
