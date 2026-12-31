@@ -3,6 +3,7 @@ import Dexie, { type Table } from 'dexie';
 export interface Folder {
   id?: number;
   name: string;
+  parentId: number | null;
   createdAt: number;
 }
 
@@ -53,6 +54,18 @@ class MemoirDatabase extends Dexie {
         tx.table('notes').toCollection().modify((note) => {
           note.type = note.type ?? 'note';
           note.isInbox = note.isInbox ?? false;
+        })
+      );
+
+    this.version(3)
+      .stores({
+        notes: '++id, type, title, url, domain, folderId, isFavorite, isPinned, isInbox, updatedAt, *tags',
+        folders: '++id, name, parentId',
+        tags: '++id, &name',
+      })
+      .upgrade((tx) =>
+        tx.table('folders').toCollection().modify((folder) => {
+          folder.parentId = folder.parentId ?? null;
         })
       );
   }

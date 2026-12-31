@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { db, type Folder, type Note } from '../db/memoirDb';
+import { getFolderOptions } from '../utils/folders';
 
 interface NoteEditorProps {
   note: Note | null;
@@ -293,6 +294,8 @@ export function NoteEditor({
     }
   }
 
+  const folderOptions = useMemo(() => getFolderOptions(folders), [folders]);
+
   if (!note) {
     return (
       <div className="hidden flex-1 items-center justify-center text-text-muted md:flex">
@@ -434,7 +437,7 @@ export function NoteEditor({
             />
           </div>
 
-          {folders.length > 0 && (
+          {folderOptions.length > 0 && (
             <label className="flex shrink-0 items-center gap-1 rounded-[6px] border border-border-subtle bg-bg-sidebar px-2 py-1 text-[11px] text-text-secondary transition hover:border-border-default">
               <FolderIcon size={11} className="text-text-muted" />
               <select
@@ -451,11 +454,11 @@ export function NoteEditor({
                 className="cursor-pointer bg-transparent text-[11px] text-text-primary outline-none"
               >
                 <option value="" className="bg-bg-elevated text-text-muted">
-                  No folder
+                  / (Root)
                 </option>
-                {folders.map((f) => (
+                {folderOptions.map((f) => (
                   <option key={f.id} value={f.id} className="bg-bg-elevated text-text-primary">
-                    {f.name}
+                    {f.label}
                   </option>
                 ))}
               </select>

@@ -16,7 +16,7 @@ export async function exportToJSON() {
   ]);
 
   const payload: MemoirBackup = {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     notes,
     folders,
@@ -43,7 +43,14 @@ export async function importFromJSON(file: File) {
     await db.folders.clear();
     await db.tags.clear();
 
-    if (data.folders?.length) await db.folders.bulkAdd(data.folders);
+    if (data.folders?.length) {
+      await db.folders.bulkAdd(
+        data.folders.map((folder) => ({
+          ...folder,
+          parentId: folder.parentId ?? null,
+        }))
+      );
+    }
     if (data.tags?.length) await db.tags.bulkAdd(data.tags);
     if (data.notes?.length) await db.notes.bulkAdd(data.notes);
   });

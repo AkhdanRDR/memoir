@@ -1,12 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Download, FileText, FolderPlus, LayoutDashboard, MonitorDown, Plus, Search, Upload } from 'lucide-react';
 import { db } from './db/memoirDb';
 import { IdeaBoard } from './components/IdeaBoard';
 import { NoteEditor } from './components/NoteEditor';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { exportToJSON, importFromJSON } from './utils/backup';
+import { getChildFolders, getFolderPath, getFolderPathString } from './utils/folders';
+import {
+  ChevronRight,
+  CornerLeftUp,
+  Download,
+  FileText,
+  Folder as FolderIcon,
+  FolderPlus,
+  Inbox,
+  LayoutDashboard,
+  MonitorDown,
+  Pin,
+  Plus,
+  Search,
+  Star,
+  Upload,
+} from 'lucide-react';
+
+type ViewLocation =
+  | { kind: 'folder'; folderId: number | null }
+  | { kind: 'inbox' }
+  | { kind: 'pinned' }
+  | { kind: 'favorites' };
 
 function getInitialCaptureState(): { open: boolean; text: string } {
   const params = new URLSearchParams(window.location.search);
@@ -29,8 +51,7 @@ export default function App() {
   const [mobileView, setMobileView] = useState<'list' | 'board'>('list');
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(initialCapture.open);
   const [query, setQuery] = useState('');
-  const [filterMode, setFilterMode] = useState<'all' | 'inbox' | 'pinned' | 'favorite'>('all');
-  const [selectedFolder, setSelectedFolder] = useState<number | null>(null);
+  const [location, setLocation] = useState<ViewLocation>({ kind: 'folder', folderId: null });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { canInstall, install } = useInstallPrompt();
 
@@ -66,24 +87,78 @@ export default function App() {
   }, [notes]);
 
   const inboxCount = useMemo(() => notes.filter((n) => n.isInbox).length, [notes]);
+  const pinnedCount = useMemo(() => notes.filter((n) => n.isPinned).length, [notes]);
+  const favoriteCount = useMemo(() => notes.filter((n) => n.isFavorite).length, [notes]);
 
-  const filteredNotes = useMemo(() => {
-    const q = query.trim().toLowerCase();
+  const currentFolderId = location.kind === 'folder' ? location.folderId : null;
+  const trimmedQuery = query.trim().toLowerCase();
+  const isSearching = trimmedQuery.length > 0;
+
+  const breadcrumbs = useMemo(
+    () => (location.kind === 'folder' ? getFolderPath(location.folderId, folders) : []),
+    [location, folders]
+  );
+
+  const parentFolderId = useMemo(() => {
+    if (location.kind !== 'folder' || location.folderId === null) return null;
+    if (breadcrumbs.length <= 1) return null;
+    return breadcrumbs[breadcrumbs.length - 2].id ?? null;
+  }, [location, breadcrumbs]);
+
+  const childFolders = useMemo(
+    () =>
+      !isSearching && location.kind === 'folder'
+        ? getChildFolders(location.folderId, folders)
+        : [],
+    [isSearching, location, folders]
+  );
+
+  const folderItemCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const f of folders) {
+      if (f.parentId != null) {
+        counts.set(f.parentId, (counts.get(f.parentId) ?? 0) + 1);
+      }
+    }
+    for (const n of notes) {
+      if (n.folderId != null) {
+        counts.set(n.folderId, (counts.get(n.folderId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [folders, notes]);
+
+  const visibleNotes = useMemo(() => {
+    const byPinnedThenRecent = (a: (typeof notes)[number], b: (typeof notes)[number]) =>
+      Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt;
+
+    if (isSearching) {
+      return notes
+        .filter(
+          (n) =>
+            n.title.toLowerCase().includes(trimmedQuery) ||
+            n.content.toLowerCase().includes(trimmedQuery) ||
+            n.tags.some((t) => t.includes(trimmedQuery))
+        )
+        .sort(byPinnedThenRecent);
+    }
+
+    if (location.kind === 'inbox') {
+      return notes.filter((n) => n.isInbox).sort(byPinnedThenRecent);
+    }
+    if (location.kind === 'pinned') {
+      return notes.filter((n) => n.isPinned).sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+    if (location.kind === 'favorites') {
+      return notes.filter((n) => n.isFavorite).sort(byPinnedThenRecent);
+    }
+
     return notes
-      .filter((n) => {
-        if (filterMode === 'inbox' && !n.isInbox) return false;
-        if (filterMode === 'pinned' && !n.isPinned) return false;
-        if (filterMode === 'favorite' && !n.isFavorite) return false;
-        if (selectedFolder !== null && n.folderId !== selectedFolder) return false;
-        if (!q) return true;
-        return (
-          n.title.toLowerCase().includes(q) ||
-          n.content.toLowerCase().includes(q) ||
-          n.tags.some((t) => t.includes(q))
-        );
-      })
-      .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
-  }, [notes, query, filterMode, selectedFolder]);
+      .filter((n) => (n.folderId ?? null) === location.folderId)
+      .sort(byPinnedThenRecent);
+  }, [notes, isSearching, trimmedQuery, location]);
+
+  const showPathHint = isSearching || location.kind !== 'folder';
 
   const activeNote = notes.find((n) => n.id === activeNoteId) ?? null;
 
@@ -106,11 +181,11 @@ export default function App() {
       type: 'note',
       title: 'Quick Note',
       content: '',
-      folderId: selectedFolder,
+      folderId: currentFolderId,
       tags: [],
-      isFavorite: false,
-      isPinned: false,
-      isInbox: false,
+      isFavorite: location.kind === 'favorites',
+      isPinned: location.kind === 'pinned',
+      isInbox: location.kind === 'inbox',
       createdAt: Date.now(),
       updatedAt: Date.now(),
     });
@@ -118,9 +193,24 @@ export default function App() {
   }
 
   async function handleAddFolder() {
-    const name = prompt('Nama folder baru:');
-    if (!name?.trim()) return;
-    await db.folders.add({ name: name.trim(), createdAt: Date.now() }).catch(() => {});
+    const name = prompt(
+      currentFolderId !== null
+        ? 'New subfolder name:'
+        : 'New folder name:'
+    );
+    const trimmed = name?.trim();
+    if (!trimmed) return;
+
+    const duplicate = folders.some(
+      (f) =>
+        (f.parentId ?? null) === currentFolderId &&
+        f.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (duplicate) return;
+
+    await db.folders
+      .add({ name: trimmed, parentId: currentFolderId, createdAt: Date.now() })
+      .catch(() => {});
   }
 
   async function handleDeleteNote(id: number) {
@@ -169,82 +259,260 @@ export default function App() {
           </div>
         </div>
 
-        <div className="p-3">
-          <div className="flex items-center gap-2 rounded-md border border-border-subtle bg-bg-base px-2.5 py-1.5">
-            <Search size={14} className="text-text-muted" />
+        <div className="shrink-0 space-y-2.5 border-b border-border-subtle p-3">
+          <div className="flex items-center gap-2 rounded-[6px] border border-border-subtle bg-bg-base px-2.5 py-1.5 focus-within:border-accent-blue-border">
+            <Search size={14} className="shrink-0 text-text-muted" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari catatan / tag..."
+              placeholder="Search notes / tags..."
               className="w-full bg-transparent text-xs text-text-primary outline-none placeholder:text-text-muted"
             />
+            {query && (
+              <button
+                onClick={() => setQuery('')}
+                className="cursor-pointer font-mono text-[10px] text-text-muted hover:text-text-primary"
+                title="Clear search"
+              >
+                ESC
+              </button>
+            )}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs">
-            {(['all', 'inbox', 'pinned', 'favorite'] as const).map((mode) => (
+          {/* Option A: Fixed Quick Access / Bookmarks strip */}
+          <div>
+            <div className="hud-label mb-1.5 px-0.5">Quick Access</div>
+            <div className="grid grid-cols-3 gap-1">
               <button
-                key={mode}
-                onClick={() => setFilterMode(mode)}
-                className={`rounded px-2 py-1 capitalize ${
-                  filterMode === mode
-                    ? 'bg-accent-blue/20 text-accent-blue'
-                    : 'text-text-muted hover:bg-bg-elevated'
+                onClick={() => {
+                  setQuery('');
+                  setLocation({ kind: 'inbox' });
+                }}
+                className={`flex cursor-pointer flex-col items-start gap-1 rounded-[6px] border px-2 py-1.5 text-left transition ${
+                  !isSearching && location.kind === 'inbox'
+                    ? 'border-accent-blue-border bg-accent-blue-soft text-accent-blue'
+                    : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
                 }`}
               >
-                {mode}
-                {mode === 'inbox' && inboxCount > 0 ? ` (${inboxCount})` : ''}
+                <div className="flex w-full items-center justify-between">
+                  <Inbox size={13} />
+                  <span className="telemetry-value text-[10px] text-text-muted">
+                    {inboxCount}
+                  </span>
+                </div>
+                <span className="text-[11px] font-medium">Inbox</span>
               </button>
-            ))}
-          </div>
 
-          <div className="mt-3 flex items-center justify-between text-[11px] text-text-muted uppercase">
-            <span>Folders</span>
-            <button onClick={handleAddFolder} className="hover:text-accent-blue">
-              <FolderPlus size={14} />
-            </button>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-1">
-            <button
-              onClick={() => setSelectedFolder(null)}
-              className={`rounded px-2 py-0.5 text-xs ${
-                selectedFolder === null ? 'bg-bg-elevated text-text-primary' : 'text-text-muted'
-              }`}
-            >
-              All
-            </button>
-            {folders.map((f) => (
               <button
-                key={f.id}
-                onClick={() => setSelectedFolder(f.id ?? null)}
-                className={`rounded px-2 py-0.5 text-xs ${
-                  selectedFolder === f.id ? 'bg-bg-elevated text-accent-blue' : 'text-text-muted'
+                onClick={() => {
+                  setQuery('');
+                  setLocation({ kind: 'pinned' });
+                }}
+                className={`flex cursor-pointer flex-col items-start gap-1 rounded-[6px] border px-2 py-1.5 text-left transition ${
+                  !isSearching && location.kind === 'pinned'
+                    ? 'border-accent-blue-border bg-accent-blue-soft text-accent-blue'
+                    : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
                 }`}
               >
-                {f.name}
+                <div className="flex w-full items-center justify-between">
+                  <Pin size={13} />
+                  <span className="telemetry-value text-[10px] text-text-muted">
+                    {pinnedCount}
+                  </span>
+                </div>
+                <span className="text-[11px] font-medium">Pinned</span>
               </button>
-            ))}
+
+              <button
+                onClick={() => {
+                  setQuery('');
+                  setLocation({ kind: 'favorites' });
+                }}
+                className={`flex cursor-pointer flex-col items-start gap-1 rounded-[6px] border px-2 py-1.5 text-left transition ${
+                  !isSearching && location.kind === 'favorites'
+                    ? 'border-status-caution/40 bg-status-caution/10 text-status-caution'
+                    : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between">
+                  <Star size={13} />
+                  <span className="telemetry-value text-[10px] text-text-muted">
+                    {favoriteCount}
+                  </span>
+                </div>
+                <span className="text-[11px] font-medium">Favorites</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2 pb-2">
-          {filteredNotes.map((n) => (
-            <button
-              key={n.id}
-              onClick={() => n.id != null && openNote(n.id)}
-              className={`mb-1 w-full rounded-[8px] px-3 py-2 text-left transition ${
-                activeNoteId === n.id
-                  ? 'border border-accent-blue-border bg-bg-elevated'
-                  : 'border border-transparent hover:bg-bg-elevated/60'
-              }`}
+        {/* Focused Directory Breadcrumb / Virtual View Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-bg-base/40 px-3 py-1.5">
+          {isSearching ? (
+            <div className="hud-label truncate text-accent-blue">
+              SEARCH · {visibleNotes.length}
+            </div>
+          ) : location.kind === 'folder' ? (
+            <nav
+              aria-label="Folder path"
+              className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto font-mono text-[11px]"
             >
-              <div className="truncate text-sm font-medium text-text-primary">
-                {n.isPinned ? '• ' : ''}{n.title || 'Untitled'}
-              </div>
-              <div className="truncate text-xs text-text-muted">
-                {n.content.slice(0, 60) || 'Kosong...'}
-              </div>
+              <button
+                onClick={() => setLocation({ kind: 'folder', folderId: null })}
+                className={`shrink-0 cursor-pointer rounded px-1 py-0.5 transition hover:bg-bg-elevated ${
+                  location.folderId === null
+                    ? 'font-semibold text-text-primary'
+                    : 'text-text-muted hover:text-text-primary'
+                }`}
+                title="Root folder"
+              >
+                /
+              </button>
+              {breadcrumbs.map((crumb, idx) => {
+                const isLast = idx === breadcrumbs.length - 1;
+                return (
+                  <span key={crumb.id} className="flex min-w-0 shrink-0 items-center gap-0.5">
+                    <ChevronRight size={11} className="shrink-0 text-text-muted/70" />
+                    <button
+                      onClick={() =>
+                        crumb.id != null && setLocation({ kind: 'folder', folderId: crumb.id })
+                      }
+                      className={`max-w-[110px] cursor-pointer truncate rounded px-1 py-0.5 transition hover:bg-bg-elevated ${
+                        isLast
+                          ? 'font-semibold text-text-primary'
+                          : 'text-text-secondary hover:text-text-primary'
+                      }`}
+                      title={crumb.name}
+                    >
+                      {crumb.name}
+                    </button>
+                  </span>
+                );
+              })}
+            </nav>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                onClick={() => setLocation({ kind: 'folder', folderId: null })}
+                className="cursor-pointer rounded px-1 py-0.5 font-mono text-[11px] text-text-muted transition hover:bg-bg-elevated hover:text-text-primary"
+                title="Back to root folder"
+              >
+                /
+              </button>
+              <ChevronRight size={11} className="text-text-muted/70" />
+              <span className="hud-label truncate text-text-primary">
+                {location.kind} · {visibleNotes.length}
+              </span>
+            </div>
+          )}
+
+          {!isSearching && location.kind === 'folder' && (
+            <button
+              onClick={handleAddFolder}
+              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-text-muted transition hover:bg-bg-elevated hover:text-accent-blue"
+              title={currentFolderId !== null ? 'New subfolder' : 'New folder'}
+              aria-label="Create folder"
+            >
+              <FolderPlus size={14} />
             </button>
-          ))}
+          )}
+        </div>
+
+        {/* Focused Directory / Virtual View Listing */}
+        <div className="flex-1 overflow-y-auto px-2 py-2">
+          {/* Parent jump row (..) */}
+          {!isSearching && location.kind === 'folder' && location.folderId !== null && (
+            <button
+              onClick={() => setLocation({ kind: 'folder', folderId: parentFolderId })}
+              className="mb-0.5 flex w-full cursor-pointer items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left font-mono text-xs text-text-muted transition hover:bg-bg-elevated/70 hover:text-text-primary"
+            >
+              <CornerLeftUp size={13} className="shrink-0" />
+              <span>..</span>
+            </button>
+          )}
+
+          {/* Direct child folders */}
+          {childFolders.map((f) => {
+            const count = f.id != null ? folderItemCounts.get(f.id) ?? 0 : 0;
+            return (
+              <button
+                key={f.id}
+                onClick={() => f.id != null && setLocation({ kind: 'folder', folderId: f.id })}
+                className="group mb-0.5 flex w-full cursor-pointer items-center gap-2 rounded-[6px] border border-transparent px-2.5 py-1.5 text-left transition hover:border-border-subtle hover:bg-bg-elevated/70"
+              >
+                <FolderIcon
+                  size={14}
+                  className="shrink-0 text-accent-blue/85 transition group-hover:text-accent-blue"
+                />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-text-primary">
+                  {f.name}
+                </span>
+                <span className="telemetry-value text-[10px] text-text-muted">{count}</span>
+                <ChevronRight
+                  size={13}
+                  className="shrink-0 text-text-muted/60 transition group-hover:translate-x-0.5 group-hover:text-text-secondary"
+                />
+              </button>
+            );
+          })}
+
+          {childFolders.length > 0 && visibleNotes.length > 0 && (
+            <div className="mx-2 my-1.5 h-px bg-border-subtle" />
+          )}
+
+          {/* Notes */}
+          {visibleNotes.map((n) => {
+            const pathLabel = showPathHint ? getFolderPathString(n.folderId ?? null, folders) : '';
+            return (
+              <button
+                key={n.id}
+                onClick={() => n.id != null && openNote(n.id)}
+                className={`mb-1 w-full cursor-pointer rounded-[8px] px-2.5 py-2 text-left transition ${
+                  activeNoteId === n.id
+                    ? 'border border-accent-blue-border bg-bg-elevated'
+                    : 'border border-transparent hover:bg-bg-elevated/60'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <FileText size={13} className="shrink-0 text-text-muted" />
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-text-primary">
+                    {n.title || 'Untitled'}
+                  </span>
+                  {n.isPinned && <Pin size={11} className="shrink-0 text-accent-blue" />}
+                  {n.isFavorite && <Star size={11} className="shrink-0 text-status-caution" />}
+                </div>
+                <div className="mt-0.5 flex items-center gap-2 pl-[19px]">
+                  <span className="min-w-0 flex-1 truncate text-[11px] text-text-muted">
+                    {n.content.slice(0, 60) || 'Empty...'}
+                  </span>
+                  {showPathHint && (
+                    <span className="shrink-0 rounded bg-bg-base/80 px-1.5 py-0.5 font-mono text-[9px] text-text-muted">
+                      /{pathLabel}
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+
+          {childFolders.length === 0 && visibleNotes.length === 0 && (
+            <div className="flex flex-col items-center justify-center gap-1.5 px-4 py-10 text-center">
+              <p className="text-xs font-medium text-text-secondary">
+                {isSearching
+                  ? 'No matching notes'
+                  : location.kind === 'folder'
+                    ? 'This folder is empty'
+                    : `No ${location.kind} notes`}
+              </p>
+              <p className="text-[11px] text-text-muted">
+                {isSearching
+                  ? 'Try a different keyword or tag.'
+                  : location.kind === 'folder'
+                    ? 'Create a subfolder or note here.'
+                    : 'Notes flagged here appear across all folders.'}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-border-subtle px-3 py-2.5 text-xs text-text-muted">
@@ -299,7 +567,7 @@ export default function App() {
           />
         ) : (
           <IdeaBoard
-            notes={filteredNotes}
+            notes={visibleNotes}
             onSelectNote={openNote}
             onCreateNote={handleQuickNote}
           />
