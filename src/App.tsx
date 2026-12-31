@@ -160,6 +160,15 @@ export default function App() {
 
   const showPathHint = isSearching || location.kind !== 'folder';
 
+  const boardScopeLabel = useMemo(() => {
+    if (isSearching) return 'Search';
+    if (location.kind === 'inbox') return 'Inbox';
+    if (location.kind === 'pinned') return 'Pinned';
+    if (location.kind === 'favorites') return 'Favorites';
+    if (location.folderId === null) return 'Root';
+    return breadcrumbs[breadcrumbs.length - 1]?.name ?? 'Folder';
+  }, [isSearching, location, breadcrumbs]);
+
   const activeNote = notes.find((n) => n.id === activeNoteId) ?? null;
 
   function openBoard() {
@@ -279,70 +288,58 @@ export default function App() {
             )}
           </div>
 
-          {/* Option A: Fixed Quick Access / Bookmarks strip */}
-          <div>
-            <div className="hud-label mb-1.5 px-0.5">Quick Access</div>
-            <div className="grid grid-cols-3 gap-1">
-              <button
-                onClick={() => {
-                  setQuery('');
-                  setLocation({ kind: 'inbox' });
-                }}
-                className={`flex cursor-pointer flex-col items-start gap-1 rounded-[6px] border px-2 py-1.5 text-left transition ${
-                  !isSearching && location.kind === 'inbox'
-                    ? 'border-accent-blue-border bg-accent-blue-soft text-accent-blue'
-                    : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
-                }`}
-              >
-                <div className="flex w-full items-center justify-between">
-                  <Inbox size={13} />
-                  <span className="telemetry-value text-[10px] text-text-muted">
-                    {inboxCount}
-                  </span>
-                </div>
-                <span className="text-[11px] font-medium">Inbox</span>
-              </button>
+          {/* Option A: Compact Quick Access / Bookmarks strip (icon + count) */}
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              onClick={() => {
+                setQuery('');
+                setLocation({ kind: 'inbox' });
+              }}
+              title={`Inbox (${inboxCount})`}
+              aria-label={`Inbox, ${inboxCount} notes`}
+              className={`flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border px-2 transition ${
+                !isSearching && location.kind === 'inbox'
+                  ? 'border-accent-blue-border bg-accent-blue-soft text-accent-blue'
+                  : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
+              }`}
+            >
+              <Inbox size={14} className="shrink-0" />
+              <span className="telemetry-value text-xs font-medium">{inboxCount}</span>
+            </button>
 
-              <button
-                onClick={() => {
-                  setQuery('');
-                  setLocation({ kind: 'pinned' });
-                }}
-                className={`flex cursor-pointer flex-col items-start gap-1 rounded-[6px] border px-2 py-1.5 text-left transition ${
-                  !isSearching && location.kind === 'pinned'
-                    ? 'border-accent-blue-border bg-accent-blue-soft text-accent-blue'
-                    : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
-                }`}
-              >
-                <div className="flex w-full items-center justify-between">
-                  <Pin size={13} />
-                  <span className="telemetry-value text-[10px] text-text-muted">
-                    {pinnedCount}
-                  </span>
-                </div>
-                <span className="text-[11px] font-medium">Pinned</span>
-              </button>
+            <button
+              onClick={() => {
+                setQuery('');
+                setLocation({ kind: 'pinned' });
+              }}
+              title={`Pinned (${pinnedCount})`}
+              aria-label={`Pinned, ${pinnedCount} notes`}
+              className={`flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border px-2 transition ${
+                !isSearching && location.kind === 'pinned'
+                  ? 'border-accent-blue-border bg-accent-blue-soft text-accent-blue'
+                  : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
+              }`}
+            >
+              <Pin size={14} className="shrink-0" />
+              <span className="telemetry-value text-xs font-medium">{pinnedCount}</span>
+            </button>
 
-              <button
-                onClick={() => {
-                  setQuery('');
-                  setLocation({ kind: 'favorites' });
-                }}
-                className={`flex cursor-pointer flex-col items-start gap-1 rounded-[6px] border px-2 py-1.5 text-left transition ${
-                  !isSearching && location.kind === 'favorites'
-                    ? 'border-status-caution/40 bg-status-caution/10 text-status-caution'
-                    : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
-                }`}
-              >
-                <div className="flex w-full items-center justify-between">
-                  <Star size={13} />
-                  <span className="telemetry-value text-[10px] text-text-muted">
-                    {favoriteCount}
-                  </span>
-                </div>
-                <span className="text-[11px] font-medium">Favorites</span>
-              </button>
-            </div>
+            <button
+              onClick={() => {
+                setQuery('');
+                setLocation({ kind: 'favorites' });
+              }}
+              title={`Favorites (${favoriteCount})`}
+              aria-label={`Favorites, ${favoriteCount} notes`}
+              className={`flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border px-2 transition ${
+                !isSearching && location.kind === 'favorites'
+                  ? 'border-status-caution/40 bg-status-caution/10 text-status-caution'
+                  : 'border-border-subtle bg-bg-base/50 text-text-secondary hover:border-border-default hover:bg-bg-elevated hover:text-text-primary'
+              }`}
+            >
+              <Star size={14} className="shrink-0" />
+              <span className="telemetry-value text-xs font-medium">{favoriteCount}</span>
+            </button>
           </div>
         </div>
 
@@ -567,7 +564,10 @@ export default function App() {
           />
         ) : (
           <IdeaBoard
-            notes={visibleNotes}
+            notes={notes}
+            scopedNotes={visibleNotes}
+            folders={folders}
+            scopeLabel={boardScopeLabel}
             onSelectNote={openNote}
             onCreateNote={handleQuickNote}
           />

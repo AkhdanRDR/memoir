@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Folder as FolderIcon,
+  Globe,
   Hash,
   LayoutGrid,
   Link2,
@@ -9,8 +11,9 @@ import {
   RotateCcw,
   Star,
 } from 'lucide-react';
-import type { Note } from '../db/memoirDb';
+import type { Folder, Note } from '../db/memoirDb';
 import { extractNoteConnections } from '../utils/connections';
+import { getFolderPathString } from '../utils/folders';
 
 interface Position {
   x: number;
@@ -19,6 +22,9 @@ interface Position {
 
 interface IdeaBoardProps {
   notes: Note[];
+  scopedNotes?: Note[];
+  folders?: Folder[];
+  scopeLabel?: string;
   onSelectNote: (id: number) => void;
   onCreateNote: () => void;
 }
@@ -69,13 +75,23 @@ function computeDefaultLayout(notes: Note[]): Record<number, Position> {
   return layout;
 }
 
-export function IdeaBoard({ notes, onSelectNote, onCreateNote }: IdeaBoardProps) {
+export function IdeaBoard({
+  notes: allNotes,
+  scopedNotes,
+  folders = [],
+  scopeLabel = 'Current',
+  onSelectNote,
+  onCreateNote,
+}: IdeaBoardProps) {
   const [savedPositions, setSavedPositions] = useState<Record<number, Position>>(() => loadPositions());
+  const [scope, setScope] = useState<'global' | 'current'>('global');
   const [showLinks, setShowLinks] = useState(true);
   const [showTags, setShowTags] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [draggingId, setDraggingId] = useState<number | null>(null);
+
+  const notes = scope === 'global' || !scopedNotes ? allNotes : scopedNotes;
 
   const dragRef = useRef<{
     id: number;
@@ -202,6 +218,38 @@ export function IdeaBoard({ notes, onSelectNote, onCreateNote }: IdeaBoardProps)
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {scopedNotes && (
+            <div
+              className="flex h-7 items-center overflow-hidden rounded-[6px] border border-border-default bg-bg-canvas"
+              role="group"
+              aria-label="Board scope"
+            >
+              <button
+                onClick={() => setScope('global')}
+                className={`flex h-full cursor-pointer items-center gap-1 px-2 text-[11px] font-medium transition ${
+                  scope === 'global'
+                    ? 'bg-accent-blue-soft text-accent-blue'
+                    : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary'
+                }`}
+                title="Show all notes across folders"
+              >
+                <Globe size={11} /> Global
+              </button>
+              <button
+                onClick={() => setScope('current')}
+                className={`flex h-full max-w-[120px] cursor-pointer items-center gap-1 truncate border-l border-border-subtle px-2 text-[11px] font-medium transition ${
+                  scope === 'current'
+                    ? 'bg-accent-blue-soft text-accent-blue'
+                    : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary'
+                }`}
+                title={`Show only ${scopeLabel}`}
+              >
+                <FolderIcon size={11} className="shrink-0" />
+                <span className="truncate">{scopeLabel}</span>
+              </button>
+            </div>
+          )}
+
           <button
             onClick={() => setShowLinks((v) => !v)}
             className={`flex h-7 cursor-pointer items-center gap-1 rounded-[6px] border px-2 text-[11px] font-medium transition ${
@@ -411,6 +459,15 @@ export function IdeaBoard({ notes, onSelectNote, onCreateNote }: IdeaBoardProps)
                   <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-text-muted">
                     {note.content.replace(/[#*_`>[\]]/g, '').trim() || 'Empty note...'}
                   </p>
+
+                  {scope === 'global' && folders.length > 0 && (
+                    <div className="mt-2 flex items-center gap-1 text-[9px] text-text-muted">
+                      <FolderIcon size={9} className="shrink-0 text-text-muted/80" />
+                      <span className="truncate font-mono">
+                        /{getFolderPathString(note.folderId ?? null, folders)}
+                      </span>
+                    </div>
+                  )}
 
                   {note.tags.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
