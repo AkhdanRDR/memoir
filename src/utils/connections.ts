@@ -1,4 +1,4 @@
-import type { Note } from '../db/memoirDb';
+import type { Note } from '../types/models';
 
 export type ConnectionKind = 'wikilink' | 'mdlink' | 'tag';
 
@@ -27,10 +27,14 @@ function safeDecode(value: string): string {
 
 /**
  * Extracts note-to-note connections directly from Markdown content and tags.
+ *
  * Supported syntaxes:
- * - Wiki links: [[Note Title]] or [[Note Title|Display text]]
- * - Internal Markdown links: [text](note:Note Title) or [text](#Note Title)
+ * - Wiki links: `[[Note Title]]` or `[[Note Title|Display text]]`
+ * - Internal Markdown links: `[text](note:Note Title)` or `[text](#Note Title)`
  * - Shared tags: any two notes sharing a tag
+ *
+ * Duplicate edges of the same `kind` between the same pair of notes are deduplicated
+ * regardless of direction.
  */
 export function extractNoteConnections(notes: Note[]): NoteConnection[] {
   const titleToId = new Map<string, number>();
@@ -77,7 +81,6 @@ export function extractNoteConnections(notes: Note[]): NoteConnection[] {
     MDLINK_REGEX.lastIndex = 0;
     while ((match = MDLINK_REGEX.exec(note.content)) !== null) {
       const rawUrl = match[1].trim();
-      // Ignore external URLs
       if (/^https?:\/\//i.test(rawUrl) || /^mailto:/i.test(rawUrl)) continue;
       const decoded = safeDecode(rawUrl).replace(/^note:/i, '').replace(/^#/, '');
       const targetId = titleToId.get(normalizeKey(decoded));

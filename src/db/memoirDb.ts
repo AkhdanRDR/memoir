@@ -1,35 +1,17 @@
 import Dexie, { type Table } from 'dexie';
+import type { Folder, Note, NoteType, Tag } from '../types/models';
 
-export interface Folder {
-  id?: number;
-  name: string;
-  parentId: number | null;
-  createdAt: number;
-}
+export type { Folder, Note, NoteType, Tag };
 
-export interface Tag {
-  id?: number;
-  name: string;
-}
-
-export type NoteType = 'note' | 'link';
-
-export interface Note {
-  id?: number;
-  type: NoteType;          
-  title: string;
-  content: string;         
-  url?: string;            
-  domain?: string;         
-  folderId: number | null;
-  tags: string[];
-  isFavorite: boolean;
-  isPinned: boolean;
-  isInbox?: boolean;       
-  createdAt: number;
-  updatedAt: number;
-}
-
+/**
+ * IndexedDB database schema for Memoir using Dexie.
+ *
+ * Versioning notes for contributors:
+ * - Never modify an existing version block; append a new `.version(n)` with an `.upgrade()` handler.
+ * - v1: Initial notes, folders (unique name), and tags.
+ * - v2: Added `type`, `url`, `domain`, and `isInbox` fields for link/quick capture.
+ * - v3: Replaced unique folder names with `parentId` to allow nested folders with duplicate sibling-safe names.
+ */
 class MemoirDatabase extends Dexie {
   notes!: Table<Note, number>;
   folders!: Table<Folder, number>;

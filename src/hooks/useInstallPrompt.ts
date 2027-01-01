@@ -5,6 +5,9 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+/**
+ * Tracks browser PWA installability and exposes a helper to trigger the native install prompt.
+ */
 export function useInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(
@@ -31,7 +34,8 @@ export function useInstallPrompt() {
     };
   }, []);
 
-  async function install() {
+  /** Prompts the user to install the app. Resolves `true` if accepted. */
+  async function install(): Promise<boolean> {
     if (!deferredPrompt) return false;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;

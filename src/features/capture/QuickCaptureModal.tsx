@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckSquare, Hash, Maximize2, Send } from 'lucide-react';
-import { db } from '../db/memoirDb';
+import { createCapturedNote } from '../../db/repositories';
+import { insertQuickCaptureSnippet } from '../../utils/textInsert';
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -9,27 +10,13 @@ interface QuickCaptureModalProps {
   initialText?: string;
 }
 
-function extractUrl(text: string): { url?: string; domain?: string } {
-  const match = text.match(/https?:\/\/[^\s]+/i);
-  if (!match) return {};
-  try {
-    const parsed = new URL(match[0]);
-    return { url: parsed.href, domain: parsed.hostname.replace(/^www\./, '') };
-  } catch {
-    return {};
-  }
-}
+const MAX_TEXTAREA_HEIGHT_PX = 208;
 
-function extractTags(text: string): string[] {
-  const tags = new Set<string>();
-  const regex = /(?:^|\s)#([a-zA-Z0-9_-]+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
-    tags.add(match[1].toLowerCase());
-  }
-  return Array.from(tags);
-}
-
+/**
+ * Global quick-capture modal toggled with `Ctrl/Cmd + K` or the mobile `New` button.
+ * Supports auto-growing input, checklist/tag snippet insertion, automatic URL & `#tag`
+ * detection, and expanding directly into the full Markdown editor.
+ */
 export function QuickCaptureModal({
   open,
   onOpenChange,
@@ -39,6 +26,7 @@ export function QuickCaptureModal({
   const [text, setText] = useState(initialText);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Global keyboard shortcut (Ctrl/Cmd+K to toggle, Escape to close).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -51,58 +39,32 @@ export function QuickCaptureModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onOpenChange]);
 
+  // Auto-grow textarea height as text changes, capped at `MAX_TEXTAREA_HEIGHT_PX`.
   useEffect(() => {
     const el = textareaRef.current;
     if (!open || !el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 208)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT_PX)}px`;
   }, [open, text]);
 
-  function insertSnippet(snippet: string) {
+  function handleInsertSnippet(snippet: string) {
     const el = textareaRef.current;
     const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? text.length;
-    const prefix = start > 0 && !/\s$/.test(text.slice(0, start)) && snippet === '- [ ] ' ? '\n' : '';
-    const spaceBefore = start > 0 && !/\s$/.test(text.slice(0, start)) && snippet === '#' ? ' ' : '';
-    const inserted = `${prefix}${spaceBefore}${snippet}`;
-    const nextText = text.slice(0, start) + inserted + text.slice(end);
+    const { nextText, nextCaret } = insertQuickCaptureSnippet(text, start, end, snippet);
     setText(nextText);
+
     requestAnimationFrame(() => {
       if (!el) return;
-      const pos = start + inserted.length;
       el.focus();
-      el.setSelectionRange(pos, pos);
-    });
-  }
-
-  async function saveNote(raw: string): Promise<number> {
-    const { url, domain } = extractUrl(raw);
-    const isLink = Boolean(url);
-    const extractedTags = extractTags(raw);
-    const tags = Array.from(new Set([...(isLink ? ['link'] : []), ...extractedTags]));
-    const now = Date.now();
-
-    return db.notes.add({
-      type: isLink ? 'link' : 'note',
-      title: raw ? (isLink ? domain || url! : raw.slice(0, 48)) : 'Quick Note',
-      content: raw,
-      url,
-      domain,
-      folderId: null,
-      tags,
-      isFavorite: false,
-      isPinned: false,
-      isInbox: true,
-      createdAt: now,
-      updatedAt: now,
+      el.setSelectionRange(nextCaret, nextCaret);
     });
   }
 
   async function submitText() {
     const raw = text.trim();
     if (!raw) return;
-
-    await saveNote(raw);
+    await createCapturedNote(raw);
     setText('');
     onOpenChange(false);
   }
@@ -114,8 +76,7 @@ export function QuickCaptureModal({
 
   async function handleExpandToEditor() {
     if (!onOpenNote) return;
-    const raw = text.trim();
-    const id = await saveNote(raw);
+    const id = await createCapturedNote(text.trim());
     setText('');
     onOpenChange(false);
     onOpenNote(id);
@@ -157,7 +118,7 @@ export function QuickCaptureModal({
         <div className="mt-2 flex items-center gap-1.5 px-1">
           <button
             type="button"
-            onClick={() => insertSnippet('- [ ] ')}
+            onClick={() => handleInsertSnippet('- [ ] ')}
             className="flex h-7 cursor-pointer items-center gap-1 rounded-[5px] border border-border-default bg-bg-sidebar px-2 font-mono text-[10px] text-text-secondary transition hover:border-border-strong hover:text-text-primary"
             title="Insert checklist item"
           >
@@ -166,7 +127,7 @@ export function QuickCaptureModal({
           </button>
           <button
             type="button"
-            onClick={() => insertSnippet('#')}
+            onClick={() => handleInsertSnippet('#')}
             className="flex h-7 cursor-pointer items-center gap-1 rounded-[5px] border border-border-default bg-bg-sidebar px-2 font-mono text-[10px] text-accent-blue transition hover:border-accent-blue-border hover:bg-accent-blue-soft"
             title="Insert tag"
           >

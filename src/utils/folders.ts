@@ -1,8 +1,8 @@
-import type { Folder } from '../db/memoirDb';
+import type { Folder } from '../types/models';
 
 /**
- * Returns the ancestor chain from root down to the given folderId (inclusive).
- * Guards against corrupted circular parentId references.
+ * Returns the ancestor chain from root down to the given `folderId` (inclusive).
+ * Guards against corrupted circular `parentId` references with a visited set.
  */
 export function getFolderPath(folderId: number | null, folders: Folder[]): Folder[] {
   if (folderId === null) return [];
@@ -27,7 +27,7 @@ export function getFolderPath(folderId: number | null, folders: Folder[]): Folde
 }
 
 /**
- * Returns a compact slash-separated path string like "work/specs" or "" for root.
+ * Returns a compact slash-separated path string such as `"work/specs"` or `""` for root.
  */
 export function getFolderPathString(folderId: number | null, folders: Folder[]): string {
   const path = getFolderPath(folderId, folders);
@@ -35,7 +35,7 @@ export function getFolderPathString(folderId: number | null, folders: Folder[]):
 }
 
 /**
- * Returns direct child folders sorted alphabetically.
+ * Returns direct child folders of `parentId` sorted alphabetically by name.
  */
 export function getChildFolders(parentId: number | null, folders: Folder[]): Folder[] {
   return folders
@@ -44,7 +44,7 @@ export function getChildFolders(parentId: number | null, folders: Folder[]): Fol
 }
 
 /**
- * Returns flattened folder options with full paths for select dropdowns.
+ * Returns flattened folder options with full `"Parent / Child"` labels for select dropdowns.
  */
 export function getFolderOptions(folders: Folder[]): { id: number; label: string }[] {
   return folders

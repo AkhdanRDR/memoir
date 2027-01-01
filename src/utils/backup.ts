@@ -1,14 +1,10 @@
-import { db, type Note, type Folder, type Tag } from '../db/memoirDb';
+import { db } from '../db/memoirDb';
+import type { MemoirBackup } from '../types/models';
 
-interface MemoirBackup {
-  version: number;
-  exportedAt: string;
-  notes: Note[];
-  folders: Folder[];
-  tags: Tag[];
-}
-
-export async function exportToJSON() {
+/**
+ * Exports all notes, folders, and tags from IndexedDB as a downloadable JSON file.
+ */
+export async function exportToJSON(): Promise<void> {
   const [notes, folders, tags] = await Promise.all([
     db.notes.toArray(),
     db.folders.toArray(),
@@ -34,7 +30,11 @@ export async function exportToJSON() {
   URL.revokeObjectURL(url);
 }
 
-export async function importFromJSON(file: File) {
+/**
+ * Atomically replaces local IndexedDB data with the contents of a Memoir JSON backup.
+ * Older backups without `parentId` on folders are migrated to root (`null`).
+ */
+export async function importFromJSON(file: File): Promise<void> {
   const text = await file.text();
   const data = JSON.parse(text) as MemoirBackup;
 
